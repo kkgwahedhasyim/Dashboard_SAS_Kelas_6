@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard Guru — SAS Kelas 6</title>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <style>
+    :root { --primary:#0f4c81; --success:#16a34a; --danger:#dc2626; --bg:#f1f5f9; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:'Segoe UI',Tahoma,sans-serif; background:var(--bg); color:#1e293b; }
+    .topbar { background:var(--primary); color:#fff; padding:14px 24px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; }
+    .topbar h1 { margin:0; font-size:18px; }
+    .container { max-width:1400px; margin:0 auto; padding:20px; }
+    .card { background:#fff; border-radius:12px; padding:20px; box-shadow:0 4px 12px rgba(0,0,0,0.05); margin-bottom:20px; }
+    .grid-4 { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:16px; }
+    .stat-box { background:#f8fafc; border-radius:10px; padding:16px; border-left:4px solid var(--primary); }
+    .stat-box .label { font-size:12px; color:#64748b; font-weight:600; }
+    .stat-box .value { font-size:28px; font-weight:800; color:var(--primary); margin-top:4px; }
+    .stat-box.green { border-left-color:var(--success); } .stat-box.green .value { color:var(--success); }
+    .stat-box.red { border-left-color:var(--danger); } .stat-box.red .value { color:var(--danger); }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    th, td { padding:10px 12px; border-bottom:1px solid #e2e8f0; text-align:left; }
+    th { background:#f1f5f9; font-weight:700; position:sticky; top:0; z-index:2; }
+    tr:hover { background:#f8fafc; }
+    .badge-ok { background:#dcfce7; color:#166534; padding:2px 8px; border-radius:6px; font-size:11px; font-weight:700; }
+    .badge-no { background:#fee2e2; color:#991b1b; padding:2px 8px; border-radius:6px; font-size:11px; font-weight:700; }
+    .btn { padding:8px 14px; border:none; border-radius:6px; font-weight:600; cursor:pointer; font-size:13px; }
+    .btn-primary { background:var(--primary); color:#fff; }
+    .btn-success { background:var(--success); color:#fff; }
+    .btn-danger { background:var(--danger); color:#fff; }
+    .btn-sm { padding:5px 10px; font-size:11px; }
+    .form-group { margin-bottom:14px; }
+    .form-group label { display:block; font-size:13px; font-weight:600; margin-bottom:6px; }
+    .form-group input, .form-group select { width:100%; padding:10px 12px; border:1.5px solid #cbd5e1; border-radius:8px; font-size:14px; }
+    .login-card { max-width:400px; margin:80px auto; }
+    .tab-bar { display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap; }
+    .tab-btn { padding:8px 16px; border:1.5px solid #cbd5e1; background:#fff; border-radius:8px; cursor:pointer; font-weight:600; font-size:13px; }
+    .tab-btn.active { background:var(--primary); color:#fff; border-color:var(--primary); }
+    .hidden { display:none !important; }
+    .scroll-y { max-height:500px; overflow-y:auto; }
+    .sel-di-bawah { background:#fee2e2 !important; color:#991b1b !important; font-weight:800 !important; }
+    .autorefresh-panel { display:flex; align-items:center; gap:8px; background:rgba(255,255,255,0.15); padding:6px 12px; border-radius:8px; font-size:12px; }
+    #toast-container-dash { position:fixed; top:80px; left:50%; transform:translateX(-50%); z-index:10000; display:flex; flex-direction:column; gap:8px; pointer-events:none; }
+  </style>
+</head>
+<body>
+
+<div id="login-view" class="container">
+  <div class="card login-card">
+    <h2 style="margin-top:0;">Dashboard Guru</h2>
+    <p style="font-size:13px; color:#64748b;">SAS Kelas 6 — KKG Wahed Hasyim</p>
+    <div id="login-alert" style="display:none; background:#fee2e2; color:#991b1b; padding:10px; border-radius:8px; font-size:13px; margin-bottom:14px;"></div>
+    <div class="form-group"><label>Username</label><input type="text" id="guru-username" placeholder="Username guru"></div>
+    <div class="form-group"><label>Password</label><input type="password" id="guru-password" placeholder="Password"></div>
+    <button class="btn btn-primary" style="width:100%;" onclick="loginGuru()">Masuk</button>
+  </div>
+</div>
+
+<div id="dash-view" class="hidden">
+  <div class="topbar">
+    <h1>SAS Kelas 6 — Dashboard Guru</h1>
+    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+      <div class="autorefresh-panel">
+        <span id="autorefresh-status">🔄 Auto-refresh: OFF</span>
+        <select id="autorefresh-interval" onchange="setIntervalAutoRefresh()" style="padding:4px 6px; border-radius:4px; border:none; font-size:11px;">
+          <option value="30">30 detik</option>
+          <option value="60" selected>1 menit</option>
+          <option value="120">2 menit</option>
+          <option value="300">5 menit</option>
+        </select>
+        <button id="btn-autorefresh" class="btn btn-sm" onclick="toggleAutoRefresh()" style="padding:4px 10px; font-size:11px; background:#16a34a; color:#fff;">Aktifkan</button>
+      </div>
+      <button class="btn btn-success btn-sm" onclick="exportExcel('semua')">📦 Export Semua</button>
+      <button class="btn btn-sm" onclick="kirimWA()" style="background:#25d366; color:#fff;">📱 Kirim WA</button>
+      <span id="info-guru" style="font-size:13px;"></span>
+      <button class="btn btn-danger btn-sm" onclick="logoutGuru()">Logout</button>
+    </div>
+  </div>
+
+  <div class="container">
+    <div class="grid-4" style="margin-bottom:20px;">
+      <div class="stat-box"><div class="label">TOTAL PESERTA</div><div class="value" id="stat-peserta">0</div></div>
+      <div class="stat-box"><div class="label">TOTAL SELESAI</div><div class="value" id="stat-selesai">0</div></div>
+      <div class="stat-box green"><div class="label">RATA-RATA NILAI</div><div class="value" id="stat-rata">0</div></div>
+      <div class="stat-box red"><div class="label">BELUM TUNTAS</div><div class="value" id="stat-belum">0</div></div>
+    </div>
+
+    <div class="tab-bar">
+      <button class="tab-btn active" onclick="showTab('jadwal', this)">📅 Jadwal</button>
+      <button class="tab-btn" onclick="showTab('hasil', this)">📊 Hasil Ujian</button>
+      <button class="tab-btn" onclick="showTab('rekap-lembaga', this)">🏫 Rekap Lembaga</button>
+      <button class="tab-btn" onclick="showTab('rekap-mapel', this)">📚 Rekap Mapel</button>
+      <button class="tab-btn" onclick="showTab('grafik', this)">📈 Grafik</button>
+      <button class="tab-btn" onclick="showTab('perbandingan', this)">🏆 Perbandingan</button>
+      <button class="tab-btn" onclick="showTab('tren', this)">📉 Tren Harian</button>
+    </div>
+
+    <!-- TAB JADWAL -->
+    <div id="tab-jadwal" class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="margin-top:0;">Jadwal Ujian</h3>
+        <button class="btn btn-primary btn-sm" onclick="exportExcel('jadwal')">📥 Export Excel</button>
+      </div>
+      <div style="overflow-x:auto;" class="scroll-y">
+        <table><thead><tr><th>Lembaga</th><th>Mapel</th><th>Tanggal</th><th>Jam</th><th>Durasi</th><th>Status</th><th>Aksi</th></tr></thead>
+        <tbody id="tbody-jadwal"></tbody></table>
+      </div>
+    </div>
+
+    <!-- TAB HASIL -->
+    <div id="tab-hasil" class="card hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <h3 style="margin-top:0;">Hasil Ujian</h3>
+        <button class="btn btn-primary btn-sm" onclick="exportExcel('hasil')">📥 Export Excel</button>
+      </div>
+      <div style="margin-bottom:12px; display:flex; gap:10px; flex-wrap:wrap;">
+        <select id="filter-lembaga" onchange="renderHasil()" style="padding:8px; border-radius:6px; border:1px solid #cbd5e1;"><option value="">Semua Lembaga</option></select>
+        <select id="filter-mapel" onchange="renderHasil()" style="padding:8px; border-radius:6px; border:1px solid #cbd5e1;"><option value="">Semua Mapel</option></select>
+      </div>
+      <div style="overflow-x:auto;" class="scroll-y">
+        <table><thead><tr><th>Waktu</th><th>Lembaga</th><th>NISN</th><th>Nama</th><th>Mapel</th><th>Perc.</th><th>Nilai</th><th>B/S</th><th>Pelanggaran</th><th>Status</th></tr></thead>
+        <tbody id="tbody-hasil"></tbody></table>
+      </div>
+    </div>
+
+    <!-- TAB REKAP LEMBAGA -->
+    <div id="tab-rekap-lembaga" class="card hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="margin-top:0;">Rekap per Lembaga</h3>
+        <button class="btn btn-primary btn-sm" onclick="exportExcel('rekapLembaga')">📥 Export Excel</button>
+      </div>
+      <div style="overflow-x:auto;" class="scroll-y">
+        <table><thead><tr><th>Lembaga</th><th>Jumlah Ujian</th><th>Rata-rata</th><th>Tuntas</th></tr></thead>
+        <tbody id="tbody-rekap-lembaga"></tbody></table>
+      </div>
+    </div>
+
+    <!-- TAB REKAP MAPEL -->
+    <div id="tab-rekap-mapel" class="card hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="margin-top:0;">Rekap per Mapel</h3>
+        <button class="btn btn-primary btn-sm" onclick="exportExcel('rekapMapel')">📥 Export Excel</button>
+      </div>
+      <div style="overflow-x:auto;" class="scroll-y">
+        <table><thead><tr><th>Mapel</th><th>Jumlah Ujian</th><th>Rata-rata</th><th>Tuntas</th></tr></thead>
+        <tbody id="tbody-rekap-mapel"></tbody></table>
+      </div>
+    </div>
+
+    <!-- TAB GRAFIK -->
+    <div id="tab-grafik" class="card hidden">
+      <h3 style="margin-top:0;">Grafik Distribusi Nilai</h3>
+      <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:16px;">
+        <select id="grafik-filter-lembaga" onchange="renderGrafik()" style="padding:8px; border-radius:6px; border:1px solid #cbd5e1;"><option value="">Semua Lembaga</option></select>
+        <select id="grafik-filter-mapel" onchange="renderGrafik()" style="padding:8px; border-radius:6px; border:1px solid #cbd5e1;"><option value="">Semua Mapel</option></select>
+      </div>
+      <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:20px;">
+        <div style="background:#f8fafc; border-radius:10px; padding:16px;"><h4 style="margin-top:0; font-size:14px; color:#475569;">Distribusi Nilai (Histogram)</h4><canvas id="chart-distribusi" height="220"></canvas></div>
+        <div style="background:#f8fafc; border-radius:10px; padding:16px;"><h4 style="margin-top:0; font-size:14px; color:#475569;">Status Ketuntasan</h4><canvas id="chart-ketuntasan" height="220"></canvas></div>
+        <div style="background:#f8fafc; border-radius:10px; padding:16px; grid-column:1/-1;"><h4 style="margin-top:0; font-size:14px; color:#475569;">Rata-rata per Mapel</h4><canvas id="chart-mapel" height="140"></canvas></div>
+      </div>
+    </div>
+
+    <!-- TAB PERBANDINGAN -->
+    <div id="tab-perbandingan" class="card hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <h3 style="margin-top:0;">Perbandingan Antar Lembaga</h3>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <select id="banding-filter-mapel" onchange="renderPerbandingan()" style="padding:8px; border-radius:6px; border:1px solid #cbd5e1;"><option value="">Semua Mapel</option></select>
+          <input type="date" id="banding-tgl-dari" onchange="renderPerbandingan()" style="padding:8px; border-radius:6px; border:1px solid #cbd5e1;">
+          <input type="date" id="banding-tgl-sampai" onchange="renderPerbandingan()" style="padding:8px; border-radius:6px; border:1px solid #cbd5e1;">
+          <button class="btn btn-primary btn-sm" onclick="exportExcel('perbandingan')">📥 Excel</button>
+          <button class="btn btn-danger btn-sm" onclick="exportPDFPerbandingan()">📄 PDF</button>
+        </div>
+      </div>
+      <div id="banding-pemenang" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin:16px 0;"></div>
+      <div style="background:#f8fafc; border-radius:10px; padding:16px; margin-bottom:20px;">
+        <h4 style="margin-top:0; font-size:14px; color:#475569;">Rata-rata Nilai per Lembaga</h4>
+        <canvas id="chart-banding-lembaga" height="300"></canvas>
+      </div>
+      <div style="overflow-x:auto;" class="scroll-y">
+        <table id="tabel-banding"><thead><tr id="thead-banding"></tr></thead><tbody id="tbody-banding"></tbody></table>
+      </div>
+    </div>
+
+    <!-- TAB TREN HARIAN -->
+    <div id="tab-tren" class="card hidden">
+      <h3 style="margin-top:0;">Tren Harian</h3>
+      <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:16px;">
+        <select id="tren-filter-lembaga" onchange="renderTren()" style="padding:8px; border-radius:6px; border:1px solid #cbd5e1;"><option value="">Semua Lembaga</option></select>
+        <select id="tren-filter-mapel" onchange="renderTren()" style="padding:8px; border-radius:6px; border:1px solid #cbd5e1;"><option value="">Semua Mapel</option></select>
+      </div>
+      <div style="background:#f8fafc; border-radius:10px; padding:16px;">
+        <h4 style="margin-top:0; font-size:14px; color:#475569;">Rata-rata Nilai per Tanggal</h4>
+        <canvas id="chart-tren" height="120"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbzjgPCVNDeOmXpXzn1TT-DsrcgLu0K3F5ZOF4YxLiOyVVGpk5KefLe3KTDCOipdDCJqoA/exec';
+  let guru = null, dashData = null;
+  let chartDistribusi=null, chartKetuntasan=null, chartMapel=null;
+  let chartBandingLembaga=null, chartTren=null;
+  let autoRefreshTimer=null, autoRefreshActive=false;
+
+  async function callBackend(action, payload) {
+    const res = await fetch(GAS_WEB_APP_URL, { method:'POST', body: JSON.stringify({ action, ...payload }) });
+    return await res.json();
+  }
+
+  function showToastDash(msg, type='') {
+    let c = document.getElementById('toast-container-dash');
+    if (!c) { c = document.createElement('div'); c.id='toast-container-dash'; document.body.appendChild(c); }
+    const el = document.createElement('div');
+    el.textContent = msg;
+    const bg = type==='ok'?'#15803d':type==='warn'?'#b45309':type==='err'?'#b91c1c':'#1e293b';
+    el.style.cssText = `background:${bg};color:#fff;padding:10px 18px;border-radius:8px;font-size:13px;font-weight:600;box-shadow:0 4px 12px rgba(0,0,0,0.25);max-width:90vw;`;
+    c.appendChild(el);
+    setTimeout(()=>{el.style.opacity='0';el.style.transition='opacity .3s';setTimeout(()=>el.remove(),350);},3000);
+  }
+
+  async function loginGuru() {
+    const username = document.getElementById('guru-username').value.trim();
+    const password = document.getElementById('guru-password').value.trim();
+    const alertEl = document.getElementById('login-alert');
+    alertEl.style.display = 'none';
+    if (!username || !password) { alertEl.textContent='Isi username & password.'; alertEl.style.display='block'; return; }
+    try {
+      const res = await callBackend('loginGuru', { username, password });
+      if (res.status !== 'success') { alertEl.textContent=res.message; alertEl.style.display='block'; return; }
+      guru = res.guru;
+      sessionStorage.setItem('guru', JSON.stringify(guru));
+      document.getElementById('login-view').classList.add('hidden');
+      document.getElementById('dash-view').classList.remove('hidden');
+      document.getElementById('info-guru').textContent = `${guru.nama} • ${guru.lembaga} (${guru.role})`;
+      await loadDashboard();
+      const savedAuto = sessionStorage.getItem('autoRefresh');
+      if (savedAuto === 'on') mulaiAutoRefresh();
+    } catch (err) { alertEl.textContent='Koneksi error: '+err.message; alertEl.style.display='block'; }
+  }
+
+  function logoutGuru() {
+    hentikanAutoRefresh();
+    sessionStorage.removeItem('guru');
+    location.reload();
+  }
+
+  async function loadDashboard() {
+    try {
+      dashData = await callBackend('getDashboardData', { lembaga: guru.lembaga, role: guru.role });
+      if (dashData.status !== 'success') { alert(dashData.message); return; }
+      renderStatistik(); renderJadwal(); renderHasil(); renderRekapLembaga(); renderRekapMapel();
+      isiFilter(); renderGrafik(); renderPerbandingan(); renderTren();
+    } catch (err) { alert('Gagal load dashboard: '+err.message); }
+  }
+
+  function isiFilter() {
+    const sets = [
+      ['filter-lembaga', dashData.hasil.map(h=>h.lembaga)],
+      ['grafik-filter-lembaga', dashData.hasil.map(h=>h.lembaga)],
+      ['tren-filter-lembaga', dashData.hasil.map(h=>h.lembaga)],
+      ['filter-mapel', dashData.hasil.map(h=>h.mapel)],
+      ['grafik-filter-mapel', dashData.hasil.map(h=>h.mapel)],
+      ['banding-filter-mapel', dashData.hasil.map(h=>h.mapel)],
+      ['tren-filter-mapel', dashData.hasil.map(h=>h.mapel)]
+    ];
+    sets.forEach(([id, arr]) => {
+      const sel = document.getElementById(id);
+      if (sel.options.length > 1) return;
+      [...new Set(arr)].sort().forEach(v => {
+        const o = document.createElement('option'); o.value=v; o.textContent=v; sel.appendChild(o);
+      });
+    });
+  }
+
+  function renderStatistik() {
+    const s = dashData.statistik;
+    document.getElementById('stat-peserta').textContent = s.totalPeserta;
+    document.getElementById('stat-selesai').textContent = s.totalSelesai;
+    document.getElementById('stat-rata').textContent = s.rataRata;
+    document.getElementById('stat-belum').textContent = s.belumTuntas;
+  }
+
+  function renderJadwal() {
+    const tb = document.getElementById('tbody-jadwal'); tb.innerHTML='';
+    dashData.jadwal.forEach(j => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${j.lembaga}</td><td>${j.mapelNama}</td><td>${j.tanggal}</td>
+        <td>${j.jamMulai}–${j.jamSelesai}</td><td>${j.durasiMenit} mnt</td>
+        <td>${j.dibuka?'<span class="badge-ok">DIBUKA</span>':'<span class="badge-no">TUTUP</span>'}</td>
+        <td><button class="btn btn-sm ${j.dibuka?'btn-danger':'btn-success'}"
+          onclick="toggleJadwal('${j.lembaga}','${j.mapel}',${!j.dibuka})">
+          ${j.dibuka?'Tutup':'Buka'}</button></td>`;
+      tb.appendChild(tr);
+    });
+  }
+
+  async function toggleJadwal(lembaga, mapel, dibuka) {
+    if (!confirm(`Yakin ${dibuka?'MEMBUKA':'MENUTUP'} ujian ${mapel} untuk ${lembaga}?`)) return;
+    const res = await callBackend('updateJadwal', { lembaga, mapel, dibuka, role: guru.role });
+    if (res.status === 'success') { showToastDash(res.message, 'ok'); loadDashboard(); }
+    else showToastDash(res.message, 'err');
+  }
+
+  function renderHasil() {
+    const tb = document.getElementById('tbody-hasil'); tb.innerHTML='';
+    const fL = document.getElementById('filter-lembaga').value;
+    const fM = document.getElementById('filter-mapel').value;
+    dashData.hasil.filter(h => (!fL||h.lembaga===fL)&&(!fM||h.mapel===fM)).forEach(h => {
+      const tr = document.createElement('tr');
+      const tgl = h.timestamp?new Date(h.timestamp).toLocaleString('id-ID'):'-';
+      tr.innerHTML = `<td>${tgl}</td><td>${h.lembaga}</td><td>${h.nisn}</td><td>${h.nama}</td>
+        <td>${h.mapel}</td><td>${h.percobaan}</td>
+        <td style="font-weight:700; color:${h.nilai>=70?'#16a34a':'#dc2626'}">${h.nilai}</td>
+        <td>${h.benar}/${h.salah}</td><td>${h.pelanggaran}</td>
+        <td>${h.status==='TUNTAS'?'<span class="badge-ok">TUNTAS</span>':'<span class="badge-no">BELUM</span>'}</td>`;
+      tb.appendChild(tr);
+    });
+  }
+
+  function renderRekapLembaga() {
+    const tb = document.getElementById('tbody-rekap-lembaga'); tb.innerHTML='';
+    dashData.rekapLembaga.forEach(r => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${r.lembaga}</td><td>${r.jumlah}</td><td style="font-weight:700;">${r.rataRata}</td><td>${r.tuntas}</td>`;
+      tb.appendChild(tr);
+    });
+  }
+
+  function renderRekapMapel() {
+    const tb = document.getElementById('tbody-rekap-mapel'); tb.innerHTML='';
+    dashData.rekapMapel.forEach(r => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${r.mapel}</td><td>${r.jumlah}</td><td style="font-weight:700;">${r.rataRata}</td><td>${r.tuntas}</td>`;
+      tb.appendChild(tr);
+    });
+  }
+
+  function renderGrafik() {
+    if (!dashData) return;
+    const fL = document.getElementById('grafik-filter-lembaga').value;
+    const fM = document.getElementById('grafik-filter-mapel').value;
+    const data = dashData.hasil.filter(h => (!fL||h.lembaga===fL)&&(!fM||h.mapel===fM));
+    const bins = Array(10).fill(0);
+    data.forEach(h => { let i = Math.floor(h.nilai/10); if (i>9) i=9; if (i<0) i=0; bins[i]++; });
+    const labels = ['0-9','10-19','20-29','30-39','40-49','50-59','60-69','70-79','80-89','90-100'];
+    if (chartDistribusi) chartDistribusi.destroy();
+    chartDistribusi = new Chart(document.getElementById('chart-distribusi'), {
+      type:'bar',
+      data:{ labels, datasets:[{ label:'Jumlah Siswa', data:bins,
+        backgroundColor:bins.map((_,i)=>i>=7?'#16a34a':i>=5?'#d97706':'#dc2626'), borderRadius:6 }] },
+      options:{ responsive:true, plugins:{legend:{display:false}}, scales:{y:{beginAtZero:true,ticks:{stepSize:1}}} }
+    });
+    const tuntas = data.filter(h=>h.status==='TUNTAS').length;
+    const belum = data.length - tuntas;
+    if (chartKetuntasan) chartKetuntasan.destroy();
+    chartKetuntasan = new Chart(document.getElementById('chart-ketuntasan'), {
+      type:'doughnut',
+      data:{ labels:['Tuntas','Belum Tuntas'], datasets:[{ data:[tuntas,belum], backgroundColor:['#16a34a','#dc2626'] }] },
+      options:{ responsive:true, plugins:{legend:{position:'bottom'},tooltip:{callbacks:{label:(ctx)=>{const tot=tuntas+belum;const pct=tot>0?Math.round((ctx.parsed/tot)*100):0;return `${ctx.label}: ${ctx.parsed} (${pct}%)`;}}}} }
+    });
+    const mapelMap = {};
+    data.forEach(h => { if (!mapelMap[h.mapel]) mapelMap[h.mapel]={total:0,count:0}; mapelMap[h.mapel].total+=h.nilai; mapelMap[h.mapel].count++; });
+    const mLabels = Object.keys(mapelMap);
+    const mRata = mLabels.map(m => Math.round(mapelMap[m].total/mapelMap[m].count));
+    if (chartMapel) chartMapel.destroy();
+    chartMapel = new Chart(document.getElementById('chart-mapel'), {
+      type:'bar',
+      data:{ labels:mLabels, datasets:[{ label:'Rata-rata', data:mRata,
+        backgroundColor:mRata.map(v=>v>=70?'#16a34a':'#dc2626'), borderRadius:6 }] },
+      options:{ responsive:true, plugins:{legend:{display:false}}, scales:{y:{beginAtZero:true,max:100}} }
+    });
+  }
+
+  function renderPerbandingan() {
+    if (!dashData) return;
+    const fM = document.getElementById('banding-filter-mapel').value;
+    const tglDari = document.getElementById('banding-tgl-dari').value;
+    const tglSampai = document.getElementById('banding-tgl-sampai').value;
+    const data = dashData.hasil.filter(h => {
+      if (fM && h.mapel!==fM) return false;
+      if (tglDari || tglSampai) {
+        const tglH = h.timestamp ? h.timestamp.substring(0,10) : '';
+        if (tglDari && tglH < tglDari) return false;
+        if (tglSampai && tglH > tglSampai) return false;
+      }
+      return true;
+    });
+    if (data.length===0) {
+      document.getElementById('banding-pemenang').innerHTML = '<div style="grid-column:1/-1; text-align:center; color:#64748b; padding:20px;">Belum ada data.</div>';
+      if (chartBandingLembaga){chartBandingLembaga.destroy();chartBandingLembaga=null;}
+      document.getElementById('thead-banding').innerHTML='';
+      document.getElementById('tbody-banding').innerHTML='';
+      return;
+    }
+    const perLembaga = {};
+    data.forEach(h => {
+      if (!perLembaga[h.lembaga]) perLembaga[h.lembaga]={lembaga:h.lembaga,total:0,count:0,tuntas:0,nilaiMax:0,nilaiMin:100};
+      const L=perLembaga[h.lembaga];
+      L.total+=h.nilai; L.count++; if (h.status==='TUNTAS')L.tuntas++;
+      if (h.nilai>L.nilaiMax)L.nilaiMax=h.nilai; if (h.nilai<L.nilaiMin)L.nilaiMin=h.nilai;
+    });
+    const arrLembaga = Object.values(perLembaga).map(x=>({...x,rataRata:Math.round(x.total/x.count),pctTuntas:Math.round((x.tuntas/x.count)*100)})).sort((a,b)=>b.rataRata-a.rataRata);
+    const tertinggi=arrLembaga[0], terendah=arrLembaga[arrLembaga.length-1];
+    const palingTuntas=[...arrLembaga].sort((a,b)=>b.pctTuntas-a.pctTuntas)[0];
+    const rataKeseluruhan=Math.round(data.reduce((s,h)=>s+h.nilai,0)/data.length);
+    document.getElementById('banding-pemenang').innerHTML = `
+      <div class="stat-box green"><div class="label">🏆 RATA-RATA TERTINGGI</div><div class="value">${tertinggi.rataRata}</div><div style="font-size:12px; color:#475569; margin-top:4px;">${tertinggi.lembaga}</div></div>
+      <div class="stat-box red"><div class="label">📉 RATA-RATA TERENDAH</div><div class="value">${terendah.rataRata}</div><div style="font-size:12px; color:#475569; margin-top:4px;">${terendah.lembaga}</div></div>
+      <div class="stat-box" style="border-left-color:#16a34a;"><div class="label">✅ % TUNTAS TERTINGGI</div><div class="value" style="color:#16a34a;">${palingTuntas.pctTuntas}%</div><div style="font-size:12px; color:#475569; margin-top:4px;">${palingTuntas.lembaga}</div></div>
+      <div class="stat-box"><div class="label">📊 RATA-RATA KESELURUHAN</div><div class="value">${rataKeseluruhan}</div><div style="font-size:12px; color:#475569; margin-top:4px;">${data.length} ujian</div></div>`;
+    if (chartBandingLembaga) chartBandingLembaga.destroy();
+    chartBandingLembaga = new Chart(document.getElementById('chart-banding-lembaga'), {
+      type:'bar',
+      data:{ labels:arrLembaga.map(x=>x.lembaga.replace(/^UPTD |^SDS /,'')), datasets:[{ label:'Rata-rata', data:arrLembaga.map(x=>x.rataRata),
+        backgroundColor:arrLembaga.map(x=>x.rataRata>=85?'#15803d':x.rataRata>=70?'#16a34a':x.rataRata>=60?'#d97706':'#dc2626'), borderRadius:6 }] },
+      options:{ indexAxis:'y', responsive:true, plugins:{legend:{display:false},tooltip:{callbacks:{afterLabel:(ctx)=>{const L=arrLembaga[ctx.dataIndex];return `Tuntas: ${L.pctTuntas}% (${L.tuntas}/${L.count})\nMax: ${L.nilaiMax} • Min: ${L.nilaiMin}`;}}}}, scales:{x:{beginAtZero:true,max:100}} }
+    });
+    const mapelSet = [...new Set(data.map(h=>h.mapel))].sort();
+    const thead = document.getElementById('thead-banding');
+    thead.innerHTML = `<th style="position:sticky;left:0;background:#f1f5f9;z-index:2;">Lembaga</th>` + mapelSet.map(m=>`<th style="text-align:center;">${m}</th>`).join('') + `<th style="text-align:center;">Rata-rata</th>`;
+    const tbody = document.getElementById('tbody-banding'); tbody.innerHTML='';
+    const matriks = {};
+    arrLembaga.forEach(L => { matriks[L.lembaga]={}; mapelSet.forEach(m=>{matriks[L.lembaga][m]={total:0,count:0};}); });
+    data.forEach(h => { if (matriks[h.lembaga]&&matriks[h.lembaga][h.mapel]) { matriks[h.lembaga][h.mapel].total+=h.nilai; matriks[h.lembaga][h.mapel].count++; } });
+    arrLembaga.forEach(L => {
+      const tr = document.createElement('tr');
+      let html = `<td style="position:sticky;left:0;background:#fff;font-weight:600;z-index:1;">${L.lembaga}</td>`;
+      mapelSet.forEach(m => {
+        const c = matriks[L.lembaga][m];
+        if (c.count===0) html += `<td style="text-align:center;color:#cbd5e1;">–</td>`;
+        else { const rata=Math.round(c.total/c.count); const cls = rata<70?'sel-di-bawah':''; const w = rata>=85?'#15803d':rata>=70?'#16a34a':rata>=60?'#d97706':'#dc2626';
+          html += `<td style="text-align:center;font-weight:700;color:${w};" class="${cls}">${rata}</td>`; }
+      });
+      const wR = L.rataRata>=85?'#15803d':L.rataRata>=70?'#16a34a':L.rataRata>=60?'#d97706':'#dc2626';
+      html += `<td style="text-align:center;font-weight:800;color:${wR};background:#f8fafc;">${L.rataRata}</td>`;
+      tr.innerHTML = html; tbody.appendChild(tr);
+    });
+  }
+
+  function renderTren() {
+    if (!dashData) return;
+    const fL = document.getElementById('tren-filter-lembaga').value;
+    const fM = document.getElementById('tren-filter-mapel').value;
+    const data = dashData.hasil.filter(h => (!fL||h.lembaga===fL)&&(!fM||h.mapel===fM));
+    const perHari = {};
+    data.forEach(h => {
+      if (!h.timestamp) return;
+      const tgl = h.timestamp.substring(0,10);
+      if (!perHari[tgl]) perHari[tgl] = { total:0, count:0 };
+      perHari[tgl].total += h.nilai; perHari[tgl].count++;
+    });
+    const tglSorted = Object.keys(perHari).sort();
+    const rataHarian = tglSorted.map(t => Math.round(perHari[t].total/perHari[t].count));
+    const jmlHarian = tglSorted.map(t => perHari[t].count);
+    if (chartTren) chartTren.destroy();
+    chartTren = new Chart(document.getElementById('chart-tren'), {
+      type:'line',
+      data:{ labels:tglSorted, datasets:[
+        { label:'Rata-rata Nilai', data:rataHarian, borderColor:'#0f4c81', backgroundColor:'rgba(15,76,129,0.1)', fill:true, tension:0.3, yAxisID:'y' },
+        { label:'Jumlah Ujian', data:jmlHarian, borderColor:'#d97706', backgroundColor:'rgba(217,119,6,0.1)', tension:0.3, yAxisID:'y1' }
+      ] },
+      options:{ responsive:true, interaction:{mode:'index',intersect:false}, plugins:{legend:{position:'top'}},
+        scales:{ y:{beginAtZero:true,max:100,title:{display:true,text:'Nilai'}}, y1:{beginAtZero:true,position:'right',title:{display:true,text:'Jumlah'},grid:{drawOnChartArea:false}} } }
+    });
+  }
+
+  function showTab(name, btn) {
+    ['jadwal','hasil','rekap-lembaga','rekap-mapel','grafik','perbandingan','tren'].forEach(t => {
+      document.getElementById('tab-'+t).classList.add('hidden');
+    });
+    document.getElementById('tab-'+name).classList.remove('hidden');
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    if (name==='grafik') setTimeout(()=>renderGrafik(),100);
+    if (name==='perbandingan') setTimeout(()=>renderPerbandingan(),100);
+    if (name==='tren') setTimeout(()=>renderTren(),100);
+  }
+
+  // ===== EXPORT EXCEL =====
+  function exportExcel(jenis) {
+    if (!dashData) { alert('Data belum dimuat.'); return; }
+    const wb = XLSX.utils.book_new();
+    const now = new Date();
+    const stamp = `${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}_${String(now.getHours()).padStart(2,'0')}${String(now.getMinutes()).padStart(2,'0')}`;
+    const namaGuru = guru ? guru.lembaga.replace(/\s+/g,'_') : 'SAS';
+    try {
+      if (jenis==='jadwal') {
+        const rows = dashData.jadwal.map(j => ({ 'Lembaga':j.lembaga, 'Mapel':j.mapelNama, 'Tanggal':j.tanggal, 'Jam Mulai':j.jamMulai, 'Jam Selesai':j.jamSelesai, 'Durasi (menit)':j.durasiMenit, 'Status':j.dibuka?'DIBUKA':'TUTUP' }));
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Jadwal');
+        XLSX.writeFile(wb, `Jadwal_SAS_${namaGuru}_${stamp}.xlsx`);
+      } else if (jenis==='hasil') {
+        const fL = document.getElementById('filter-lembaga').value;
+        const fM = document.getElementById('filter-mapel').value;
+        const data = dashData.hasil.filter(h => (!fL||h.lembaga===fL)&&(!fM||h.mapel===fM));
+        const rows = data.map(h => ({ 'Waktu':h.timestamp?new Date(h.timestamp).toLocaleString('id-ID'):'-', 'Lembaga':h.lembaga, 'NISN':h.nisn, 'Nama':h.nama, 'Mapel':h.mapel, 'Percobaan':h.percobaan, 'Nilai':h.nilai, 'Benar':h.benar, 'Salah':h.salah, 'Pelanggaran':h.pelanggaran, 'Status':h.status, 'Durasi (detik)':h.durasi }));
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Hasil Ujian');
+        const ringkasan = [
+          { 'Keterangan':'Total Peserta Unik','Nilai':dashData.statistik.totalPeserta },
+          { 'Keterangan':'Total Ujian Selesai','Nilai':dashData.statistik.totalSelesai },
+          { 'Keterangan':'Rata-rata Nilai','Nilai':dashData.statistik.rataRata },
+          { 'Keterangan':'Tuntas','Nilai':dashData.statistik.tuntas },
+          { 'Keterangan':'Belum Tuntas','Nilai':dashData.statistik.belumTuntas }
+        ];
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ringkasan), 'Ringkasan');
+        XLSX.writeFile(wb, `Hasil_SAS_${namaGuru}_${stamp}.xlsx`);
+      } else if (jenis==='rekapLembaga') {
+        const rows = dashData.rekapLembaga.map(r => ({ 'Lembaga':r.lembaga, 'Jumlah Ujian':r.jumlah, 'Rata-rata':r.rataRata, 'Tuntas':r.tuntas, 'Belum Tuntas':r.jumlah-r.tuntas }));
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Rekap Lembaga');
+        XLSX.writeFile(wb, `RekapLembaga_SAS_${stamp}.xlsx`);
+      } else if (jenis==='rekapMapel') {
+        const rows = dashData.rekapMapel.map(r => ({ 'Mapel':r.mapel, 'Jumlah Ujian':r.jumlah, 'Rata-rata':r.rataRata, 'Tuntas':r.tuntas, 'Belum Tuntas':r.jumlah-r.tuntas }));
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Rekap Mapel');
+        XLSX.writeFile(wb, `RekapMapel_SAS_${stamp}.xlsx`);
+      } else if (jenis==='perbandingan') {
+        const fM = document.getElementById('banding-filter-mapel').value;
+        const tglDari = document.getElementById('banding-tgl-dari').value;
+        const tglSampai = document.getElementById('banding-tgl-sampai').value;
+        const data = dashData.hasil.filter(h => {
+          if (fM && h.mapel!==fM) return false;
+          if (tglDari || tglSampai) { const tglH = h.timestamp?h.timestamp.substring(0,10):''; if (tglDari&&tglH<tglDari) return false; if (tglSampai&&tglH>tglSampai) return false; }
+          return true;
+        });
+        const mapelSet = [...new Set(data.map(h=>h.mapel))].sort();
+        const lembagaSet = [...new Set(data.map(h=>h.lembaga))].sort();
+        const matriks = {};
+        lembagaSet.forEach(lb => { matriks[lb]={lembaga:lb,totalNilai:0,totalUjian:0,tuntas:0,perMapel:{}}; mapelSet.forEach(m=>{matriks[lb].perMapel[m]={total:0,count:0};}); });
+        data.forEach(h => { const L=matriks[h.lembaga]; if (!L) return; L.totalNilai+=h.nilai; L.totalUjian++; if (h.status==='TUNTAS') L.tuntas++; if (L.perMapel[h.mapel]){L.perMapel[h.mapel].total+=h.nilai;L.perMapel[h.mapel].count++;} });
+        const rows = Object.values(matriks).map(L => {
+          const row = { 'Lembaga':L.lembaga, 'Total Ujian':L.totalUjian, 'Rata-rata':L.totalUjian>0?Math.round(L.totalNilai/L.totalUjian):0, 'Tuntas':L.tuntas, '% Tuntas':L.totalUjian>0?Math.round((L.tuntas/L.totalUjian)*100)+'%':'0%' };
+          mapelSet.forEach(m => { const c=L.perMapel[m]; row[m]=c.count>0?Math.round(c.total/c.count):'-'; });
+          return row;
+        });
+        rows.sort((a,b)=>b['Rata-rata']-a['Rata-rata']);
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Perbandingan');
+        XLSX.writeFile(wb, `Perbandingan_Lembaga_SAS_${stamp}.xlsx`);
+      } else if (jenis==='semua') {
+        const wsJ = XLSX.utils.json_to_sheet(dashData.jadwal.map(j=>({ 'Lembaga':j.lembaga,'Mapel':j.mapelNama,'Tanggal':j.tanggal,'Jam Mulai':j.jamMulai,'Jam Selesai':j.jamSelesai,'Durasi':j.durasiMenit,'Status':j.dibuka?'DIBUKA':'TUTUP' })));
+        XLSX.utils.book_append_sheet(wb, wsJ, 'Jadwal');
+        const wsH = XLSX.utils.json_to_sheet(dashData.hasil.map(h=>({ 'Waktu':h.timestamp?new Date(h.timestamp).toLocaleString('id-ID'):'-','Lembaga':h.lembaga,'NISN':h.nisn,'Nama':h.nama,'Mapel':h.mapel,'Percobaan':h.percobaan,'Nilai':h.nilai,'Benar':h.benar,'Salah':h.salah,'Pelanggaran':h.pelanggaran,'Status':h.status })));
+        XLSX.utils.book_append_sheet(wb, wsH, 'Hasil');
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(dashData.rekapLembaga), 'Rekap Lembaga');
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(dashData.rekapMapel), 'Rekap Mapel');
+        XLSX.writeFile(wb, `LAPORAN_LENGKAP_SAS_${stamp}.xlsx`);
+      }
+    } catch (err) { alert('Gagal export: '+err.message); }
+  }
+
+  // ===== EXPORT PDF PERBANDINGAN =====
+  function exportPDFPerbandingan() {
+    if (!dashData) { alert('Data belum dimuat.'); return; }
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF('landscape', 'mm', 'a4');
+    const now = new Date();
+    const tglStr = now.toLocaleString('id-ID');
+    doc.setFontSize(14); doc.setFont(undefined, 'bold');
+    doc.text('LAPORAN PERBANDINGAN ANTAR LEMBAGA', 14, 15);
+    doc.setFontSize(10); doc.setFont(undefined, 'normal');
+    doc.text(`SAS Kelas 6 • ${guru.lembaga} • ${tglStr}`, 14, 22);
+    const fM = document.getElementById('banding-filter-mapel').value;
+    const tglDari = document.getElementById('banding-tgl-dari').value;
+    const tglSampai = document.getElementById('banding-tgl-sampai').value;
+    const data = dashData.hasil.filter(h => {
+      if (fM && h.mapel!==fM) return false;
+      if (tglDari || tglSampai) { const tglH = h.timestamp?h.timestamp.substring(0,10):''; if (tglDari&&tglH<tglDari) return false; if (tglSampai&&tglH>tglSampai) return false; }
+      return true;
+    });
+    const mapelSet = [...new Set(data.map(h=>h.mapel))].sort();
+    const lembagaSet = [...new Set(data.map(h=>h.lembaga))].sort();
+    const matriks = {};
+    lembagaSet.forEach(lb => { matriks[lb]={lembaga:lb,totalNilai:0,totalUjian:0,tuntas:0,perMapel:{}}; mapelSet.forEach(m=>{matriks[lb].perMapel[m]={total:0,count:0};}); });
+    data.forEach(h => { const L=matriks[h.lembaga]; if (!L) return; L.totalNilai+=h.nilai; L.totalUjian++; if (h.status==='TUNTAS') L.tuntas++; if (L.perMapel[h.mapel]){L.perMapel[h.mapel].total+=h.nilai;L.perMapel[h.mapel].count++;} });
+    const arr = Object.values(matriks).map(L=>({...L,rataRata:L.totalUjian>0?Math.round(L.totalNilai/L.totalUjian):0})).sort((a,b)=>b.rataRata-a.rataRata);
+    const headers = ['Lembaga','Ujian','Rata-rata','Tuntas',...mapelSet];
+    const body = arr.map(L => [L.lembaga, L.totalUjian, L.rataRata, L.tuntas, ...mapelSet.map(m=>{const c=L.perMapel[m];return c.count>0?Math.round(c.total/c.count):'-';})]);
+    doc.autoTable({ head:[headers], body, startY:28, styles:{fontSize:8,cellPadding:2}, headStyles:{fillColor:[15,76,129],textColor:255,fontStyle:'bold'}, alternateRowStyles:{fillColor:[241,245,249]} });
+    doc.save(`Perbandingan_SAS_${Date.now()}.pdf`);
+  }
+
+  // ===== AUTO REFRESH =====
+  function toggleAutoRefresh() { if (autoRefreshActive) hentikanAutoRefresh(); else mulaiAutoRefresh(); }
+  function mulaiAutoRefresh() {
+    const intervalDetik = Number(document.getElementById('autorefresh-interval').value) || 60;
+    hentikanAutoRefresh();
+    autoRefreshActive = true;
+    document.getElementById('btn-autorefresh').textContent = 'Hentikan';
+    document.getElementById('btn-autorefresh').style.background = '#dc2626';
+    let sisa = intervalDetik;
+    autoRefreshTimer = setInterval(() => {
+      sisa--;
+      if (sisa<=0) { sisa=intervalDetik; refreshDataSilent(); }
+      document.getElementById('autorefresh-status').textContent = `🔄 Auto-refresh: ON • ${sisa}s`;
+    }, 1000);
+    sessionStorage.setItem('autoRefresh','on');
+    showToastDash(`Auto-refresh aktif setiap ${intervalDetik} detik.`,'ok');
+  }
+  function hentikanAutoRefresh() {
+    if (autoRefreshTimer) { clearInterval(autoRefreshTimer); autoRefreshTimer=null; }
+    autoRefreshActive = false;
+    const btn = document.getElementById('btn-autorefresh');
+    if (btn) { btn.textContent='Aktifkan'; btn.style.background='#16a34a'; }
+    const st = document.getElementById('autorefresh-status');
+    if (st) st.textContent = '🔄 Auto-refresh: OFF';
+    sessionStorage.setItem('autoRefresh','off');
+  }
+  function setIntervalAutoRefresh() { if (autoRefreshActive) mulaiAutoRefresh(); }
+  async function refreshDataSilent() {
+    try {
+      const res = await callBackend('getDashboardData', { lembaga: guru.lembaga, role: guru.role });
+      if (res.status !== 'success') return;
+      const dataLama = dashData ? dashData.hasil.length : 0;
+      dashData = res;
+      renderStatistik(); renderJadwal(); renderHasil(); renderRekapLembaga(); renderRekapMapel();
+      if (!document.getElementById('tab-grafik').classList.contains('hidden')) renderGrafik();
+      if (!document.getElementById('tab-perbandingan').classList.contains('hidden')) renderPerbandingan();
+      if (!document.getElementById('tab-tren').classList.contains('hidden')) renderTren();
+      if (dashData.hasil.length > dataLama) showToastDash(`✅ ${dashData.hasil.length - dataLama} hasil ujian baru masuk!`,'ok');
+    } catch (err) { showToastDash('⚠️ Auto-refresh gagal.','warn'); }
+  }
+
+  // ===== KIRIM WA =====
+  async function kirimWA() {
+    if (!confirm('Kirim ringkasan WhatsApp ke nomor panitia?')) return;
+    try {
+      const res = await callBackend('kirimRingkasanWA', { lembaga: guru.lembaga, role: guru.role });
+      if (res.status === 'success') showToastDash(res.message, 'ok');
+      else showToastDash(res.message, 'err');
+    } catch (err) { showToastDash('Gagal: '+err.message, 'err'); }
+  }
+
+  window.onload = () => {
+    const saved = sessionStorage.getItem('guru');
+    if (saved) {
+      guru = JSON.parse(saved);
+      document.getElementById('login-view').classList.add('hidden');
+      document.getElementById('dash-view').classList.remove('hidden');
+      document.getElementById('info-guru').textContent = `${guru.nama} • ${guru.lembaga} (${guru.role})`;
+      loadDashboard().then(() => { if (sessionStorage.getItem('autoRefresh')==='on') mulaiAutoRefresh(); });
+    }
+  };
+</script>
+</body>
+</html>
